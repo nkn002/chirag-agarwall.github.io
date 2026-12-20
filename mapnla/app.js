@@ -12,21 +12,21 @@ const X = {
   n_lines: D.meta.n_regions * ORDER.length,
   un5: mean(MAPPED.filter(t => t !== "7b").map(t => REC[t].unaligned.mean)),
   map6: mean(MAPPED.map(t => REC[t].mapnla.mean)),
-  n_shown: D.regions.length,
   ds_n: +Object.keys(D.more.datasize).sort((a, b) => a - b)[0],
-  miss7b: D.regions.filter(r => !r.reads["7b"].m.hit).length,
   gain: D.recog_mean.mapnla - D.recog_mean.unaligned,
   un6: mean(MAPPED.map(t => REC[t].unaligned.mean)),
   layers: D.vlms.map(v => `${v.model} ${v.layer}`).join(", "),
   gap: D.rep_mean.vlm_new - D.rep_mean.vlm_not,
   realgap: D.steer_mean.real - D.steer_mean.mapnla,
+  o_in: D.outside.layers.seven[0], o_third: D.outside.layers.seven[D.outside.layers.third], o_last: D.outside.layers.seven[D.outside.layers.seven.length - 1],
 };
 const C = { map: "#E57200", real: "#232D4B", un: "#8a7d68", unFill: "#cbc2b2", ctl: "#bdb4a5", ink: "#1e1a14", ink3: "#6b5e4a", rule: "rgba(30,26,20,.12)", indigo: "#2e3a6e", teal: "#2e7f9e" };
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const fmt = (v, f) => f === "str" ? String(v) : f === "int" ? Math.round(v).toLocaleString("en-US") : Number(v).toFixed(+f);
+const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven"];
+const fmt = (v, f) => f === "str" ? String(v) : f === "word" ? (WORDS[v] || String(v)) : f === "int" ? Math.round(v).toLocaleString("en-US") : Number(v).toFixed(+f);
 const pct = (v, f = 2) => fmt(v, f) + "%";
 const get = path => path.split(".").reduce((o, k) => (o == null ? undefined : o[k]), { ...D, X });
 const h = (tag, attrs = {}, html = "") => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === "cls") e.className = v; else e.setAttribute(k, v); } if (html) e.innerHTML = html; return e; };
@@ -77,11 +77,6 @@ function verdict(hit, word, newObj) {
 function card(title, e, word, cls = "", extra = "") {
   return `<div class="card ${cls}"><h5>${title}${verdict(e.hit, word)}</h5><div class="text">${marked(e.t, e.sp)}</div>${extra}</div>`;
 }
-function readCards(r, tg) {
-  const e = r.reads[tg];
-  if (VLM[tg].own) return `<div class="cols one">${card("Gemma NLA on its own model · no map", e.u, r.own, "map")}</div>`;
-  return `<div class="cols">${card("Unaligned NLA", e.u, r.own)}${card("MapNLA", e.m, r.own, "map")}</div>`;
-}
 function vlmSeg(cur, opts = {}) {
   const tags = opts.tags || ORDER, groups = [["Qwen NLA", tags.filter(t => VLM[t].family === "Qwen")], ["Gemma NLA", tags.filter(t => VLM[t].family === "Gemma")]];
   return `<div class="seg" role="group" aria-label="VLM">` + groups.map(([g, ts]) => `<span class="grp">${g}</span>` + ts.map(t => `<button type="button" data-vlm="${t}" aria-pressed="${t === cur}">${VLM[t].model}${opts.suffix ? opts.suffix(t) : ""}</button>`).join("")).join("") + `</div>`;
@@ -99,24 +94,6 @@ function initExample() {
   $("#nlaExcerpt").textContent = "“" + (cut > 0 ? m.slice(0, cut + 1) : m.slice(0, 160)) + " …”";
 }
 
-function initExplorer() {
-  const root = $("#explorer");
-  function render() {
-    const tg = state.vlm, r = D.regions[state.region];
-    root.innerHTML = `<div class="ex-ctl">${vlmSeg(tg)}</div>
-      <div class="strip" role="group" aria-label="Regions">${D.regions.map((q, k) => {
-        const e = q.reads[tg], u = e.u.hit, m = (e.m || e.u).hit;
-        return `<button type="button" class="thumb" data-k="${k}" aria-pressed="${k === state.region}" title="${esc(q.own)}"><img src="assets/img/r${q.i}_t.jpg" alt="${esc(q.own)}" loading="lazy"><small><em>${esc(q.own)}</em><span class="dots">${VLM[tg].own ? "" : `<i class="${u ? "yu" : "n"}" title="unaligned"></i>`}<i class="${m ? "y" : "n"}" title="MapNLA"></i></span></small></button>`;
-      }).join("")}</div>
-      <div class="ex-body"><div>${photo(r)}<div class="photo-cap">Region ${state.region + 1} of ${D.regions.length} · COCO object: <b>${esc(r.own)}</b><br>${esc(VLM[tg].model)} · layer ${VLM[tg].layer} · read by the ${esc(VLM[tg].nla)} NLA</div></div>${readCards(r, tg)}</div>
-      <p class="cap" style="margin:12px 2px 0">Dots under each thumbnail: grey filled = the unaligned NLA names the object, orange filled = MapNLA names it, open = no mention.</p>`;
-    $$("[data-vlm]", root).forEach(b => b.addEventListener("click", () => setState({ vlm: b.dataset.vlm })));
-    $$(".thumb", root).forEach(b => b.addEventListener("click", () => setState({ region: +b.dataset.k })));
-    const on = $(".thumb[aria-pressed=true]", root); if (on) { const s = on.parentElement; s.scrollLeft = Math.max(0, on.offsetLeft - s.clientWidth / 2 + on.clientWidth / 2); }
-  }
-  state.listeners.push(render); render();
-}
-
 /* ------------------------------------------------------------------ RQ1 chart */
 function initRecogChart() {
   const root = $("#recogChart");
@@ -124,7 +101,7 @@ function initRecogChart() {
   const bar = (cls, v, dim = false, f = 2) => `<div class="track"><div class="b ${cls}" data-w="${v}" style="width:0"></div><span class="v ${dim ? "dim" : ""}" data-l="${v}" style="left:4px">${fmt(v, f)}</span></div>`;
   const vlmRow = t => {
     const R = REC[t];
-    return `<div class="lbl" data-row="${t}">${VLM[t].model}${VLM[t].own ? " †" : ""}</div><div class="row" data-row="${t}" tabindex="0">${bar("un", R.unaligned.mean)}${VLM[t].own ? `<div class="track"><span class="v dim" style="left:0">† the Gemma NLA's own model, no map</span></div>` : bar("map", R.mapnla.mean)}</div>`;
+    return `<div class="lbl" data-row="${t}">${VLM[t].model}${VLM[t].own ? " †" : ""}</div><div class="row" data-row="${t}">${bar("un", R.unaligned.mean)}${VLM[t].own ? `<div class="track"><span class="v dim" style="left:0">† the Gemma NLA's own model, no map</span></div>` : bar("map", R.mapnla.mean)}</div>`;
   };
   const ticks = [0, 25, 50, 75, 100];
   root.innerHTML = `<div class="chart-top"><div class="chart-title">Regions whose explanation names the COCO object (%) ↑</div><div class="legend"><span><i class="un"></i>Unaligned NLA</span><span><i class="map"></i>MapNLA</span><span><i class="ctl"></i>Control</span></div></div>
@@ -139,10 +116,8 @@ function initRecogChart() {
   new IntersectionObserver((es, ob) => { if (es.some(e => e.isIntersecting)) { ob.disconnect(); grow(); } }, { threshold: .3 }).observe(root);
   $$("#recogBars .row[data-row]").forEach(row => {
     const t = row.dataset.row, R = REC[t];
-    row.addEventListener("mousemove", ev => showTip(`<b>${VLM[t].model}</b><br>Unaligned NLA: ${fmt(R.unaligned.count, "int")} of ${fmt(R.unaligned.n, "int")} regions<br>${VLM[t].own ? "No map: this is the NLA's own model" : `MapNLA: ${fmt(R.mapnla.count, "int")} of ${fmt(R.mapnla.n, "int")} regions`}${VLM[t].own ? "" : `<br>Shuffled-pair control: ${pct(D.controls_per[t].shuffled, 1)} · random map: ${pct(D.controls_per[t].random, 1)}`}<br><i>Click to open in the explorer</i>`, ev.clientX, ev.clientY));
+    row.addEventListener("mousemove", ev => showTip(`<b>${VLM[t].model}</b><br>Unaligned NLA: ${fmt(R.unaligned.count, "int")} of ${fmt(R.unaligned.n, "int")} regions<br>${VLM[t].own ? "No map: this is the NLA's own model" : `MapNLA: ${fmt(R.mapnla.count, "int")} of ${fmt(R.mapnla.n, "int")} regions`}${VLM[t].own ? "" : `<br>Shuffled-pair control: ${pct(D.controls_per[t].shuffled, 1)} · random map: ${pct(D.controls_per[t].random, 1)}`}`, ev.clientX, ev.clientY));
     row.addEventListener("mouseleave", hideTip);
-    const open = () => { setState({ vlm: t }); $("#explore").scrollIntoView(); };
-    row.addEventListener("click", open); row.addEventListener("keydown", e => { if (e.key === "Enter") open(); });
   });
   $$("#recogBars .row[data-ctl]").forEach(row => {
     const k = row.dataset.ctl;
@@ -193,7 +168,7 @@ function initReplacement() {
     <div><div class="chart-top"><div class="chart-title">Explanations naming the new object (%) ↑ · mean of seven VLMs</div></div>
       <div class="bars" id="repBars">${row("Before (control)", "ctl", M.before, true)}${row("Unaligned NLA", "un", M.unaligned)}${row("MapNLA", "map", M.mapnla)}<div></div><div class="axis">${[0, 25, 50, 75, 100].map(v => `<span style="left:${v}%">${v}</span>`).join("")}</div></div></div>
     <div><div class="chart-top"><div class="chart-title">MapNLA naming the new object (%) ↑ · split by the VLM's answer</div></div>
-      <div class="bars" id="gapBars">${row("VLM names it", "map", M.vlm_new)}${row("VLM does not", "un", M.vlm_not)}<div></div><div class="axis">${[0, 25, 50, 75, 100].map(v => `<span style="left:${v}%">${v}</span>`).join("")}</div></div></div></div>`;
+      <div class="bars" id="gapBars">${row("Answer names it", "map", M.vlm_new)}${row("Answer does not", "un", M.vlm_not)}<div></div><div class="axis">${[0, 25, 50, 75, 100].map(v => `<span style="left:${v}%">${v}</span>`).join("")}</div></div></div></div>`;
   const grow = () => $$("#repChart .b").forEach(b => { b.style.width = b.dataset.w + "%"; b.nextElementSibling.style.left = `calc(${b.dataset.w}% + 6px)`; });
   new IntersectionObserver((es, ob) => { if (es.some(e => e.isIntersecting)) { ob.disconnect(); grow(); } }, { threshold: .3 }).observe(c);
   const per = k => ORDER.map(t => `${VLM[t].model}: ${fmt(REP[t][k], 1)}`).join("<br>");
@@ -255,6 +230,99 @@ function initSteer() {
   state.listeners.push(render); render();
 }
 
+/* ------------------------------------------------------------------ RQ4 */
+function initOutside() {
+  const O = D.outside, L = O.layers, n = L.depth.length, QW = C.indigo, GM = "#d4a030";
+  const signed = v => (v < 0 ? "−" : "+") + fmt(Math.abs(v), 1);
+
+  // the gap by depth
+  const root = $("#outsideFig"); let di = L.third;
+  const W = 560, H = 300, m = { l: 44, r: 18, t: 16, b: 40 }, y0 = -0.5, y1 = 4;
+  const x = d => m.l + d * (W - m.l - m.r), y = v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
+  const depthName = i => i === 0 ? "At the input embeddings" : i === n - 1 ? "At the last layer" : `At ${Math.round(L.depth[i] * 100)}% of the depth`;
+  function chart() {
+    const pts = vs => vs.map((v, i) => x(L.depth[i]).toFixed(1) + "," + y(v).toFixed(1));
+    const line = (vs, col, w) => `<path d="M${pts(vs).join("L")}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`;
+    let g = "";
+    for (let v = 0; v <= y1; v += 1) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="${C.rule}"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="${C.ink3}">${v}</text>`;
+    [[0, "Input"], [.25, "1/4"], [.5, "1/2"], [.75, "3/4"], [1, "Last"]].forEach(([d, t]) => g += `<text x="${x(d)}" y="${H - m.b + 18}" text-anchor="middle" font-size="12" fill="${C.ink}">${t}</text>`);
+    g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle" font-size="11.5" fill="${C.ink3}">VLM layer (share of the depth)</text>`;
+    g += `<line x1="${x(L.depth[di])}" x2="${x(L.depth[di])}" y1="${m.t}" y2="${H - m.b}" stroke="#b9b4aa" stroke-dasharray="3 3"/>`;
+    g += `<path d="M${pts(L.hi).join("L")}L${pts(L.lo).reverse().join("L")}Z" fill="${C.map}" opacity=".14"/>`;
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="${C.un}" stroke-width="2" stroke-dasharray="5 4"/><text x="${W - m.r}" y="${y(0) + 15}" text-anchor="end" font-size="10.5" fill="${C.ink3}">guess rate · control</text>`;
+    g += line(L.qwen, QW, 1.6) + line(L.gemma, GM, 1.6) + line(L.seven, C.map, 3);
+    g += L.seven.map((v, i) => `<circle cx="${x(L.depth[i])}" cy="${y(v)}" r="${i === di ? 5.5 : 3.2}" fill="${i === di ? C.map : "#ffffff"}" stroke="${C.map}" stroke-width="2"/>`).join("");
+    return `<svg id="outsideChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Outside objects named above the guess rate, by depth">${g}</svg>`;
+  }
+  function readout() {
+    const rows = [["MapNLA · mean of seven VLMs", C.map, L.seven[di]], ["Four Qwen VLMs", QW, L.qwen[di]], ["Three Gemma VLMs", GM, L.gemma[di]]];
+    return `<div class="readout">${rows.map(([k, c, v]) => `<div><i style="background:${c}"></i><span>${k}</span><b>${signed(v)}</b></div>`).join("")}</div>
+      <p class="cap" style="margin-top:10px">${depthName(di)}, explanations name the outside object in ${fmt(L.hit[di], 1)}% of pairs, compared to a guess rate of ${fmt(L.control[di], 1)}% (95% interval of the gap: ${fmt(L.lo[di], 1)} to ${fmt(L.hi[di], 1)} points) · ${fmt(O.pairs, "int")} pairs</p>`;
+  }
+  function renderGap() {
+    root.innerHTML = `<div class="chart-top"><div class="chart-title">Outside objects named above the guess rate (points) ↑</div></div><div class="steer-grid"><div>${chart()}</div><div>${readout()}</div></div>`;
+    const svg = $("#outsideChart", root);
+    const pick = ev => { const rc = svg.getBoundingClientRect(), d = ((ev.clientX - rc.left) / rc.width * W - m.l) / (W - m.l - m.r); let k = 0; L.depth.forEach((v, i) => { if (Math.abs(v - d) < Math.abs(L.depth[k] - d)) k = i; }); if (k !== di) { di = k; renderGap(); } };
+    svg.addEventListener("pointermove", pick); svg.addEventListener("pointerdown", pick);
+  }
+  renderGap();
+
+  // one region in three images: each row pairs an image with the explanation of its box
+  const cf = $("#contextFig"), EX = O.examples, K = O.context, CN = { orig: "Original image", box: "Box only", swap: "Box in another image" }, CONDS = ["orig", "box", "swap"];
+  let tg = "7b", ri = 0;
+  const pos = bb => `left:${bb[0] * 100}%;top:${bb[1] * 100}%;width:${bb[2] * 100}%;height:${bb[3] * 100}%`;
+  const chips = e => { const a = [...e.old, ...e.new].map(esc); return a.length ? `<span class="verdict y">names the ${a.length > 1 ? a.slice(0, -1).join(", the ") + " and the " + a[a.length - 1] : a[0]}</span>` : `<span class="verdict n">names no outside object</span>`; };
+  function renderCtx() {
+    const r = EX[ri], e = r.reads[tg];
+    const row = c => {
+      const x = e[c];
+      const marks = c === "orig" ? x.old.flatMap(nm => (r.old_boxes[nm] || []).map(bb => `<div class="obox" style="${pos(bb)}"></div>`)) : c === "swap" ? x.new.flatMap(nm => (r.new_boxes[nm] || []).map(bb => `<div class="obox new" style="${pos(bb)}"></div>`)) : [];
+      const note = c === "orig" ? `Outside the box: ${r.old.length ? r.old.map(esc).join(", ") : "no scored object"}` : c === "box" ? "Everything outside the box is gray" : `New in this image: ${r.new.map(esc).join(", ")}`;
+      return `<div class="ctx-row"><div>
+          <div class="photo"><img src="assets/img/c${r.i}${c === "orig" ? "" : "_" + c}.jpg" alt="${CN[c]} with the region boxed" width="${r.W}" height="${r.H}" loading="lazy"><div class="box" style="${pos(r.box)}"></div>${marks.join("")}</div>
+          <div class="photo-cap">${note}</div></div>
+        <div class="card"><h5>${CN[c]}${chips(x)}</h5><div class="text">${marked(x.t, x.sp)}</div></div></div>`;
+    };
+    cf.innerHTML = `<div class="ex-ctl">${vlmSeg(tg, { tags: K.donors })}<div class="seg" role="group" aria-label="Region"><select data-ex aria-label="Region" style="border:0;background:transparent;font:500 13px/1.1 var(--f-sans);color:var(--ink);padding:6px 4px;max-width:220px">${EX.map((q, k) => `<option value="${k}" ${k === ri ? "selected" : ""}>${k + 1}. ${esc(q.own)}</option>`).join("")}</select></div></div>
+      <div class="ctx-legend"><span>Boxed object: <b>${esc(r.own)}</b></span><span>Underlined in blue: an <b class="out">object outside the box in the original image</b></span><span>in orange: an <b class="new">object of the new image</b></span></div>
+      <div class="ctx-rows">${CONDS.map(row).join("")}</div>`;
+    $$("[data-vlm]", cf).forEach(b => b.addEventListener("click", () => { tg = b.dataset.vlm; renderCtx(); }));
+    $("[data-ex]", cf).addEventListener("change", ev => { ri = +ev.target.value; renderCtx(); });
+  }
+  renderCtx();
+
+  // what the explanations name when only the surroundings change: change from the original image, with the prediction under each bar
+  const cc = $("#contextChart"), CW = 660, CH = 330, mm = { l: 62, r: 8, t: 50, b: 46 }, ylo = -4, yhi = 2.6;
+  const yy = v => mm.t + (yhi - v) / (yhi - ylo) * (CH - mm.t - mm.b), pw = (CW - mm.l - mm.r) / 2;
+  const cases = [["box", "Scene removed", "box alone on gray", { old: "fewer", new: "no change" }], ["swap", "Scene replaced", "box in another image", { old: "fewer", new: "more" }]];
+  const kinds = [["old", "Objects of the original scene", C.unFill, C.un], ["new", "Objects of the new scene", C.map, C.map]];
+  let g = `<text transform="translate(14 ${(mm.t + CH - mm.b) / 2}) rotate(-90)" text-anchor="middle" font-size="11.5" fill="${C.ink3}">Change in objects named, from the original image (points)</text>`;
+  for (let v = -3; v <= 2; v++) g += `<line x1="${mm.l}" x2="${CW - mm.r}" y1="${yy(v)}" y2="${yy(v)}" stroke="${C.rule}"/><text x="${mm.l - 8}" y="${yy(v) + 4}" text-anchor="end" font-size="11" fill="${C.ink3}">${v > 0 ? "+" + v : v < 0 ? "−" + -v : 0}</text>`;
+  cases.forEach(([cond, head, sub, expect], p) => {
+    const px = mm.l + p * pw;
+    g += `<text x="${px + pw / 2}" y="${mm.t - 26}" text-anchor="middle" font-size="13" fill="${C.ink}" font-weight="600">${head}</text><text x="${px + pw / 2}" y="${mm.t - 10}" text-anchor="middle" font-size="11" fill="${C.ink3}">(${sub})</text>`;
+    if (p) g += `<line x1="${px}" x2="${px}" y1="${mm.t - 4}" y2="${CH - mm.b + 4}" stroke="${C.rule}"/>`;
+    kinds.forEach(([key, label, fill, line], k) => {
+      const m = K.delta[cond][key], cx = px + pw * (k ? .68 : .32), bw = pw * .2, top = Math.min(yy(0), yy(m.v)), hgt = Math.abs(yy(m.v) - yy(0));
+      const dots = K.donors.map((t, q) => [cx + ((q * 3 % K.donors.length) / Math.max(1, K.donors.length - 1) - .5) * bw * .7, K.per[t][key][cond] - K.per[t][key].orig]);
+      g += `<g class="cbar" data-cond="${cond}" data-key="${key}"><rect x="${cx - bw / 2}" y="${top}" width="${bw}" height="${Math.max(hgt, 1)}" fill="${fill}" stroke="${line}" stroke-width="1.5"/>`;
+      g += `<line x1="${cx}" x2="${cx}" y1="${yy(m.ci[0])}" y2="${yy(m.ci[1])}" stroke="${C.ink}" stroke-width="1.4"/><line x1="${cx - 5}" x2="${cx + 5}" y1="${yy(m.ci[0])}" y2="${yy(m.ci[0])}" stroke="${C.ink}" stroke-width="1.4"/><line x1="${cx - 5}" x2="${cx + 5}" y1="${yy(m.ci[1])}" y2="${yy(m.ci[1])}" stroke="${C.ink}" stroke-width="1.4"/>`;
+      g += dots.map(([dx, dv]) => `<circle cx="${dx.toFixed(1)}" cy="${yy(dv).toFixed(1)}" r="3.1" fill="#ffffff" stroke="#3a3a3a" stroke-width="1.1"/>`).join("");
+      g += `<text x="${cx + bw / 2 + 8}" y="${yy(m.v) + (Math.abs(m.v) < .3 ? -10 : 4)}" font-size="13" font-weight="600" fill="${key === "new" ? "#B85B00" : C.ink3}" paint-order="stroke" stroke="#ffffff" stroke-width="3">${signed(m.v)}</text>`;
+      g += `<rect x="${cx - pw * .2}" y="${mm.t}" width="${pw * .4}" height="${CH - mm.t - mm.b}" fill="transparent"/></g>`;
+      g += `<text x="${cx}" y="${CH - mm.b + 18}" text-anchor="middle" font-size="11" fill="${C.ink3}">predicted:</text><text x="${cx}" y="${CH - mm.b + 32}" text-anchor="middle" font-size="11" fill="${C.ink3}">${expect[key]}</text>`;
+    });
+  });
+  g += `<line x1="${mm.l}" x2="${CW - mm.r}" y1="${yy(0)}" y2="${yy(0)}" stroke="${C.ink}" stroke-width="1.3"/>`;
+  cc.innerHTML = `<div class="chart-top"><div class="chart-title">What explanations name when only the surroundings change · mean of ${fmt(K.n, "word")} VLMs, one dot per VLM</div><div class="legend"><span><i class="un"></i>Objects of the original scene</span><span><i class="map"></i>Objects of the new scene</span></div></div>
+    <svg id="contextSvg" viewBox="0 0 ${CW} ${CH}" role="img" aria-label="Change in the objects that explanations name, from the original image, with the scene removed and with the scene replaced">${g}</svg>`;
+  $$("#contextSvg .cbar").forEach(b => {
+    const key = b.dataset.key, cond = b.dataset.cond;
+    b.addEventListener("mousemove", ev => showTip(`<b>${key === "old" ? "Objects of the original scene" : "Objects of the new scene"} · ${cond === "box" ? "scene removed" : "scene replaced"}</b><br>${K.donors.map(t => `${VLM[t].model}: ${fmt(K.per[t][key].orig, 2)}% → ${fmt(K.per[t][key][cond], 2)}% (${signed(K.per[t][key][cond] - K.per[t][key].orig)})`).join("<br>")}`, ev.clientX, ev.clientY));
+    b.addEventListener("mouseleave", hideTip);
+  });
+}
+
 /* ------------------------------------------------------------------ method figure */
 function initMethod() {
   const svg = $("#methodSvg"), note = $("#methodNote"), P = D.phrases;
@@ -314,87 +382,9 @@ function excerpt(text, spans, kinds) {
   const local = sp.filter(([x, y]) => x >= a && y <= b).map(([x, y, kk]) => [x - a, y - a, kk]);
   return (a > 0 ? "… " : "") + marked(text.slice(a, b), local) + (b < text.length ? " …" : "");
 }
-function xcard(title, e, kinds, word, dim = false) {
-  const id = "x" + Math.random().toString(36).slice(2, 8);
-  const v = verdict(e.hit, word);
-  return `<div class="xcard ${dim ? "dim" : ""}"><h6><span>${title}</span>${v}</h6><div class="x">${excerpt(e.t, e.sp, kinds)}</div>
-    <button type="button" class="more" data-full="${id}">Show full explanation ▸</button><div class="full" id="${id}" hidden>${marked(e.t, e.sp.filter(x => kinds.includes(x[2])))}</div></div>`;
-}
 function initCases() {
-  const bird = D.regions[0], R7 = bird.reads["7b"], bear = D.cases["433"], kite = D.cases["676"], st = bird.steer;
-  const V = t => VLM[t];
-  const n = (v, f) => `<span class="num">${fmt(v, f)}</span>`;
-  const CASES = [
-    { label: "Reading a region", jump: "#recognition",
-      mini: `<img src="assets/img/r${bird.i}_t.jpg" alt=""><span class="tagc y">${esc(bird.own)} ✓</span>`,
-      sum: `Without a map, the Qwen NLA describes the boxed bird as a theorem. Through the AV-map, the same NLA describes a bird.`,
-      reader: true, region: bird, tag: "7b", reads: R7, word: bird.own, kinds: ["own"],
-      meta: `${V("7b").model} · layer ${V("7b").layer} · mean of ${bird.n_tokens} box tokens` },
-    { label: "A Gemma VLM", jump: "#recognition",
-      mini: `<img src="assets/img/r${bear.i}_t.jpg" alt=""><span class="tagc y">polar ${esc(bear.own)} ✓</span>`,
-      sum: `The Gemma NLA reads Gemma-3-4B only through the map. Without it, this polar bear becomes an encyclopedic article.`,
-      reader: true, region: bear, tag: bear.tag, reads: bear.reads, word: bear.own, kinds: ["own"],
-      meta: `${V(bear.tag).model} · layer ${V(bear.tag).layer} · read by the ${V(bear.tag).nla} NLA` },
-    { label: "Object replacement", jump: "#replacement",
-      mini: `<img src="assets/img/r${bird.i}_swap_t.jpg" alt=""><span class="tagc y">${esc(bird.new)} ✓</span>`,
-      sum: `We paste an airplane over the bird. The explanation now describes an aircraft.`,
-      swap: true },
-    { label: "Steering by editing", jump: "#steering",
-      mini: `<img src="assets/img/r${bird.i}_t.jpg" alt=""><span class="tagc show">“${esc(bird.own)}” → “${esc(bird.new)}”</span>`,
-      sum: `We replace “${esc(bird.own)}” with “${esc(bird.new)}” in the explanation and change nothing in the image. Qwen2.5-VL-7B then answers “${esc(st.by_alpha["1.0"].edit.a)}”.`,
-      steer: true },
-    { label: "A look-alike error", jump: "#limits",
-      mini: `<img src="assets/img/r${kite.i}_t.jpg" alt=""><span class="tagc n">umbrella ✗</span>`,
-      sum: `The explanation of this ${esc(kite.own)} describes a colorful umbrella. MapNLA names a look-alike object here.`,
-      reader: true, region: kite, tag: kite.tag, reads: kite.reads, word: kite.own, kinds: ["own", "bad"], start: "m",
-      meta: `${V(kite.tag).model} · layer ${V(kite.tag).layer}` },
-  ];
-  const tabs = $("#caseTabs");
-  tabs.innerHTML = CASES.map((c, i) => `<button type="button" class="ctab" role="tab" aria-selected="${i === 0}" data-i="${i}">${c.mini.startsWith("<div") ? c.mini : `<div class="mini">${c.mini}</div>`}<span class="lab">${c.label}</span></button>`).join("");
-  let cur = 0, reader = "m", side = "after", ai = AL7.indexOf("1.0");
-  function wireMore(root) { $$("button.more", root).forEach(b => b.addEventListener("click", () => { const f = $("#" + b.dataset.full); f.hidden = !f.hidden; b.textContent = f.hidden ? "Show full explanation ▸" : "Hide full explanation ▾"; })); }
-  function render() {
-    const c = CASES[cur]; $$(".ctab", tabs).forEach((b, i) => b.setAttribute("aria-selected", String(i === cur)));
-    $("#caseSum").innerHTML = c.sum; $("#caseJump").setAttribute("href", c.jump);
-    const inp = $("#caseIn"), out = $("#caseOut");
-    if (c.reader) {
-      $("#caseInH").textContent = "Image region"; $("#caseOutH").textContent = "Excerpted explanation";
-      inp.innerHTML = `${photo(c.region, "orig", true, false, 290)}<div class="row"><span class="meta">${c.meta}</span></div>`;
-      const e = c.reads[reader], other = c.reads[reader === "m" ? "u" : "m"];
-      out.innerHTML = xcard(`${reader === "m" ? "MapNLA" : "Unaligned NLA"} on the boxed ${esc(c.word)}`, e, c.kinds, c.word) + xcard(`${reader === "m" ? "Unaligned NLA" : "MapNLA"}, for comparison`, other, c.kinds, c.word, true)
-        + `<div style="display:flex;justify-content:flex-end"><span class="emph">Bold: words the matcher reads as an object name</span></div>`;
-      $$("[data-r]", inp).forEach(b => b.addEventListener("click", () => { reader = b.dataset.r; render(); }));
-    } else if (c.swap) {
-      $("#caseInH").textContent = "Image region"; $("#caseOutH").textContent = "Excerpted explanation";
-      const r = bird, e = r.reads["7b"];
-      inp.innerHTML = `${photo(r, side === "after" ? "swap" : "orig", true, false, 290)}<div class="row"><div class="seg" role="group" aria-label="Image"><button type="button" data-s="before" aria-pressed="${side === "before"}">Before: ${esc(r.own)}</button><button type="button" data-s="after" class="map" aria-pressed="${side === "after"}">After: ${esc(r.new)} pasted in</button></div><span class="meta">${V("7b").model} · layer ${V("7b").layer}</span></div>
-        <p class="hint">Switch the image to read MapNLA's explanation before and after the replacement.</p>`;
-      const ex = side === "after" ? e.ms : e.m, word = side === "after" ? r.new : r.own;
-      out.innerHTML = xcard(`MapNLA ${side === "after" ? "after" : "before"} the replacement`, ex, side === "after" ? ["new"] : ["own"], word)
-        + `<div style="display:flex;justify-content:flex-end"><span class="emph">Bold: words the matcher reads as an object name</span></div>`;
-      $$("[data-s]", inp).forEach(b => b.addEventListener("click", () => { side = b.dataset.s; render(); }));
-    } else if (c.steer) {
-      $("#caseInH").textContent = "Edited explanation"; $("#caseOutH").textContent = "Answers of Qwen2.5-VL-7B";
-      const m = R7.m, ed = st.edit, a = AL7[ai], row = st.by_alpha[a];
-      inp.innerHTML = `<div class="xcard dim"><h6><span>MapNLA's explanation</span></h6><div class="x">${excerpt(m.t, m.sp, ["own"])}</div></div>
-        <div class="xcard"><h6><span>Edited: every “${esc(bird.own)}” becomes “${esc(bird.new)}”</span></h6><div class="x">${excerpt(ed.t, ed.sp, ["new"])}</div></div>
-        <p class="meta" style="margin:4px 0 0">The AR and the AR-map rebuild both texts in the VLM's layer-${V("7b").layer} space. Their normalized difference is added to every image token, scaled by α.</p>`;
-      const cell = x => x == null ? `<span class="ans na">not editable</span>` : `<span class="ans ${x.hit ? "y" : ""}">${esc(x.a)}</span>`;
-      out.innerHTML = `<div class="row" style="display:flex;align-items:center;gap:12px;margin-bottom:10px"><span class="meta">α</span><div class="seg" role="group" aria-label="Strength">${AL7.map((x, i) => `<button type="button" data-a="${i}" aria-pressed="${i === ai}">${+x}</button>`).join("")}</div></div>
-        <p class="q" style="margin:0 0 10px">The VLM sees the red box and the question “${esc(st.q)}”</p>
-        <div class="answers"><span class="k">No steering</span><span class="ans">${esc(st.own_answer)}</span>
-        <span class="k">+ direction from the edited explanation</span>${cell(row.edit)}
-        <span class="k">+ real image edit · reference</span>${cell(row.real)}
-        <span class="k">+ random direction · control</span>${cell(row.random)}</div>`;
-      $$("[data-a]", out).forEach(b => b.addEventListener("click", () => { ai = +b.dataset.a; render(); }));
-    }
-    wireMore(out);
-  }
-  $$(".ctab", tabs).forEach(b => b.addEventListener("click", () => { cur = +b.dataset.i; const c = CASES[cur]; reader = c.start || "m"; side = "after"; render(); }));
-  tabs.addEventListener("keydown", e => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { cur = (cur + (e.key === "ArrowRight" ? 1 : -1) + CASES.length) % CASES.length; render(); $$(".ctab", tabs)[cur].focus(); } });
-  render();
+  window.MapNLAWindow.mount($("#caseIn"), $("#caseOut"));
 }
-const AL7 = ["0.1", "0.5", "1.0", "2.0"];
 
 /* Fade the bottom of a long explanation until it is scrolled to the end. */
 function fadeTexts() { $$(".text").forEach(t => t.classList.toggle("fade", t.scrollHeight > t.clientHeight + 4 && t.scrollTop + t.clientHeight < t.scrollHeight - 4)); }
@@ -403,5 +393,5 @@ state.listeners.push(() => requestAnimationFrame(fadeTexts));
 
 if (window.katex) $$(".tex").forEach(e => katex.render(e.dataset.tex, e, { displayMode: e.tagName === "DIV", throwOnError: false }));
 
-initCases(); initExample(); initMethod(); initRecogChart(); initExplorer(); initReplacement(); initSteer(); initToc(); initBib(); requestAnimationFrame(fadeTexts); addEventListener("resize", fadeTexts);
+initCases(); initExample(); initMethod(); initRecogChart(); initReplacement(); initSteer(); initOutside(); initToc(); initBib(); requestAnimationFrame(fadeTexts); addEventListener("resize", fadeTexts);
 })();
