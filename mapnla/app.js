@@ -130,6 +130,51 @@ function initRecogChart() {
   });
 }
 
+/* ------------------------------------------------------------------ RQ1: the existing methods */
+const METHODS = [["lens", "Logit lens", "ten most likely tokens"], ["jlens", "J-lens", "ten most likely tokens"], ["jlist", "J-List", "ten most likely tokens"], ["patchscope", "Patchscopes", "start of the generated text"], ["oracle", "Activation Oracle", ""], ["mapnla", "MapNLA", "explanation"]];
+/* The rate of every method, as the mean of the seven VLMs or for one VLM. */
+function initMethodsChart() {
+  const root = $("#methodsChart"), M = D.methods; let tg = "mean";
+  function render() {
+    const own = tg !== "mean" && VLM[tg].own;
+    const row = ([k, name]) => {
+      const v = tg === "mean" ? (k === "oracle" ? undefined : M[k]) : (M.per[tg][k] || {}).best, ours = k === "mapnla";
+      const none = `<span class="v dim" style="left:0">applies only to ${VLM.qwen3vl8b.model}</span>`;
+      const bar = `<div class="b ${ours ? "map" : "un"}" style="width:${v}%"></div><span class="v" style="left:calc(${v}% + 6px)">${v === undefined ? "" : fmt(v, 2)}</span>`;
+      return `<div class="lbl">${ours && own ? "Gemma NLA †" : name}</div><div class="row" data-k="${k}"><div class="track">${v === undefined ? none : bar}</div></div>`;
+    };
+    root.innerHTML = `<div class="ex-ctl"><div class="seg" role="group" aria-label="VLM">${[["mean", "Mean of seven"], ...ORDER.map(t => [t, VLM[t].model])].map(([t, n]) => `<button type="button" data-vlm="${t}" aria-pressed="${t === tg}">${n}</button>`).join("")}</div></div>
+      <div class="chart-top"><div class="chart-title">Regions whose output names the COCO object (%) ↑</div><div class="legend"><span><i class="un"></i>Existing method, best layer</span><span><i class="map"></i>${own ? "Gemma NLA" : "MapNLA"}, aligned layer</span></div></div>
+      <div class="bars">${METHODS.map(row).join("")}<div></div><div class="axis">${[0, 25, 50, 75, 100].map(v => `<span style="left:${v}%">${v}</span>`).join("")}</div></div>
+      ${own ? `<p class="cap" style="margin-top:8px">† the Gemma NLA's own model, no map</p>` : ""}`;
+    $$("[data-vlm]", root).forEach(b => b.addEventListener("click", () => { tg = b.dataset.vlm; render(); }));
+    $$(".row", root).forEach(rw => {
+      const k = rw.dataset.k, name = METHODS.find(m => m[0] === k)[1], p = tg === "mean" ? null : M.per[tg][k];
+      const body = !p ? ORDER.filter(t => M.per[t][k]).map(t => `${VLM[t].model}: ${pct(M.per[t][k].best)}`).join("<br>")
+        : p.at ? `Best layer: ${pct(p.best)} (${p.at})<br>Aligned layer ${VLM[tg].layer}: ${pct(p.aligned)}` : `Aligned layer ${VLM[tg].layer}: ${pct(p.best)}`;
+      rw.addEventListener("mousemove", ev => showTip(`<b>${own && k === "mapnla" ? "Gemma NLA, no map" : name}</b><br>${body}`, ev.clientX, ev.clientY)); rw.addEventListener("mouseleave", hideTip);
+    });
+  }
+  render();
+}
+/* The outputs of all six methods on one region of Qwen3-VL-8B. */
+function initMethodsExamples() {
+  const root = $("#methodsFig"), EX = D.methods.examples; let ri = 0;
+  function render() {
+    const r = EX[ri], own = esc(r.own);
+    const block = ([k, name, what]) => {
+      const e = r.out[k === "patchscope" ? "patch" : k], sub = k === "oracle" ? `answer to “${esc(D.methods.question)}”` : what;
+      const body = e.toks ? `<ul class="toks">${e.toks.map(([t, hit]) => `<li>${hit ? `<mark class="own">${esc(t)}</mark>` : esc(t)}</li>`).join("")}</ul>` : marked(e.t, e.sp) + (e.cut ? " …" : "");
+      return `<div class="card" data-m="${k}"><h5><span>${name}<small>${sub}</small></span>${verdict(e.hit, r.own)}</h5><div class="text">${body}</div></div>`;
+    };
+    root.innerHTML = `<div class="ex-ctl">${exampleSelect(EX.map(q => q.own), ri)}</div>
+      <div class="ctx-legend"><span><i class="k-box"></i>object region: <b class="own">${own}</b></span><span>${VLM.qwen3vl8b.model}, the only VLM to which the Activation Oracle applies</span></div>
+      <div class="ctx-row"><div>${boxedImage(`b${r.i}`, r, `Image with the ${r.own} region marked`)}</div><div class="mlist">${METHODS.map(block).join("")}</div></div>`;
+    $("[data-ex]", root).addEventListener("change", ev => { ri = +ev.target.value; render(); });
+  }
+  render();
+}
+
 /* ------------------------------------------------------------------ RQ2 */
 function initReplacement() {
   const root = $("#replaceFig");
@@ -360,5 +405,5 @@ state.listeners.push(() => requestAnimationFrame(fadeTexts));
 
 if (window.katex) $$(".tex").forEach(e => katex.render(e.dataset.tex, e, { displayMode: e.tagName === "DIV", throwOnError: false }));
 
-initCases(); initExample(); initMethod(); initRecogChart(); initReplacement(); initSteer(); initBackground(); initAssociated(); initToc(); initBib(); requestAnimationFrame(fadeTexts); addEventListener("resize", fadeTexts);
+initCases(); initExample(); initMethod(); initRecogChart(); initMethodsChart(); initMethodsExamples(); initReplacement(); initSteer(); initBackground(); initAssociated(); initToc(); initBib(); requestAnimationFrame(fadeTexts); addEventListener("resize", fadeTexts);
 })();
