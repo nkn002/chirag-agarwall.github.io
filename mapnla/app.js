@@ -257,7 +257,7 @@ function initBackground() {
   function render() {
     const r = EX[ri], e = r.reads[tg], o = esc(r.object), be = /s$/.test(r.object) ? "are" : "is";
     const row = (key, title, img, marks, note) => `<div class="ctx-row"><div>${boxedImage(img, r, `${title} with the background region marked`, marks)}<div class="photo-cap">${note}</div></div>
-      <div class="card"><h5>${title}${verdict(e[key].hit, r.object)}</h5><div class="text">${marked(e[key].t, e[key].sp)}</div></div></div>`;
+      <div class="card"><h5>${title}${verdict(e[key].hit, r.object)}</h5><div class="text">${marked(e[key].t, e[key].sp)}</div>${key === "orig" && !e.orig.hit ? `<div class="meta">This explanation does not name the ${o}, so the first bar below does not count this example.</div>` : ""}</div></div>`;
     root.innerHTML = `<div class="ex-ctl">${vlmSeg(tg)}${exampleSelect(EX.map(q => q.object), ri)}</div>
       <div class="ctx-legend"><span><i class="k-box"></i>background region</span><span><i class="k-out"></i>global object: <b class="out">${o}</b></span>${r.others.length ? `<span>other global objects: <b>${r.others.map(esc).join(", ")}</b></span>` : ""}</div>
       <div class="ctx-rows">${row("orig", "Original image", `w${r.i}`, r.gray.map(q => `<div class="obox" style="${boxStyle(q)}"></div>`).join(""), `The region does not show the ${o}.`)}${row("gray", `The ${o} ${be} gray`, `w${r.i}_gray`, "", "The pixels of the region stay the same.")}</div>`;
@@ -266,7 +266,7 @@ function initBackground() {
     requestAnimationFrame(fadeTexts);
   }
   render();
-  pairChart($("#backgroundChart"), "Global objects that the explanation still names (%)", [["Gray", "map", "kept_gray"], ["Visible (control)", "ctl", "kept_visible"]]);
+  pairChart($("#backgroundChart"), "Global objects that the explanation still names (%)", [["Gray ↓", "map", "kept_gray"], ["Visible (control)", "ctl", "kept_visible"]]);
 }
 
 /* (2) Object regions: the associated objects that the explanation names, and the five categories closest to the activation. */
@@ -276,6 +276,7 @@ function initAssociated() {
     const r = EX[ri], e = r.reads[tg], names = e.named.map(n => n.name), own = esc(r.own);
     const chip = names.length ? `<span class="verdict y">names the ${listed(names.map(esc))}</span>` : `<span class="verdict n">names no associated object</span>`;
     const notes = e.named.map(n => `The ${esc(n.name)} is ${n.present ? "" : "not "}in the image. The activation ${n.toward ? "points" : "does not point"} toward it.`);
+    if (!names.length) notes.push("The explanation names no associated object, so the first bar below does not count this example.");
     root.innerHTML = `<div class="ex-ctl">${vlmSeg(tg)}${exampleSelect(EX.map(q => q.own), ri)}</div>
       <div class="ctx-legend"><span><i class="k-box"></i>object region: <b>${own}</b></span><span>associated object in the explanation: <b class="out">${names.length ? names.map(esc).join(", ") : "none"}</b></span></div>
       <div class="ctx-row"><div>${boxedImage(`a${r.i}`, r, `Image with the ${r.own} region marked`)}</div>
@@ -286,7 +287,7 @@ function initAssociated() {
     requestAnimationFrame(fadeTexts);
   }
   render();
-  pairChart($("#associatedChart"), "Associated objects that the activation points toward (%)", [["Named", "map", "toward_named"], ["Not named (control)", "ctl", "toward_not_named"]]);
+  pairChart($("#associatedChart"), "Associated objects that the activation points toward (%)", [["Named ↑", "map", "toward_named"], ["Not named (control)", "ctl", "toward_not_named"]]);
 }
 
 /* ------------------------------------------------------------------ method figure */
